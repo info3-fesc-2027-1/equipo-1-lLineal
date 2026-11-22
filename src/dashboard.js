@@ -1,26 +1,32 @@
 
 import "./dashboard.css";
+import { supabase, iniciarSesionAnonima } from "./supabase.js";
 
 // ======================================
 // CHĒNOVA - DASHBOARD ADMINISTRATIVO
 // ======================================
 
-// LEER PEDIDOS
+let pedidosActuales = [];
+let cargandoDashboard = false;
 
-function obtenerPedidos() {
-    try {
-        const datos = localStorage.getItem("pedidosTaller");
+// ======================================
+// LEER PEDIDOS DE SUPABASE
+// ======================================
 
-        if (!datos) return [];
+async function obtenerPedidos() {
 
-        const pedidos = JSON.parse(datos);
+    await iniciarSesionAnonima();
 
-        return Array.isArray(pedidos) ? pedidos : [];
+    const { data, error } = await supabase
+        .from("pedidos_taller")
+        .select("id, pedido, created_at")
+        .order("created_at", { ascending: false });
 
-    } catch (error) {
-        console.error("Error al leer pedidos:", error);
-        return [];
+    if (error) {
+        throw error;
     }
+
+    return data.map(fila => fila.pedido);
 }
 
 // ======================================
@@ -92,10 +98,11 @@ function esFinalizado(estado) {
 
 function obtenerTotal(pedido) {
 
-    if (pedido.total !== undefined &&
+    if (
+        pedido.total !== undefined &&
         pedido.total !== null &&
-        pedido.total !== "") {
-
+        pedido.total !== ""
+    ) {
         return Number(pedido.total) || 0;
     }
 
@@ -141,13 +148,14 @@ function obtenerFechaEntrega(pedido) {
     );
 }
 
-// Convertir fecha sin errores de zona horaria
+// ======================================
+// CONVERTIR FECHA
+// ======================================
 
 function convertirFecha(fechaTexto) {
 
     if (!fechaTexto) return null;
 
-    // Formato YYYY-MM-DD
     const partes = String(fechaTexto).match(
         /^(\d{4})-(\d{1,2})-(\d{1,2})$/
     );
@@ -163,7 +171,6 @@ function convertirFecha(fechaTexto) {
         return Number.isNaN(fecha.getTime()) ? null : fecha;
     }
 
-    // Otros formatos de fecha
     const fecha = new Date(fechaTexto);
 
     return Number.isNaN(fecha.getTime()) ? null : fecha;
@@ -187,16 +194,12 @@ function actualizarEntregas(pedidos) {
         ahora.getDate()
     );
 
-    // Pedidos que todavía no están finalizados
-
     const entregas = pedidos
 
-        .filter(pedido => {
-
-            return !esFinalizado(pedido.estado) &&
-                obtenerFechaEntrega(pedido);
-
-        })
+        .filter(pedido =>
+            !esFinalizado(pedido.estado) &&
+            obtenerFechaEntrega(pedido)
+        )
 
         .map(pedido => {
 
@@ -222,21 +225,12 @@ function actualizarEntregas(pedidos) {
 
         .sort((a, b) => a.fecha - b.fecha);
 
-    // CONTADORES
-
     const vencidas = entregas.filter(
         e => e.diferencia < 0
     );
 
-    mostrar(
-        "total-entregas-pendientes",
-        entregas.length
-    );
-
-    mostrar(
-        "total-entregas-vencidas",
-        vencidas.length
-    );
+    mostrar("total-entregas-pendientes", entregas.length);
+    mostrar("total-entregas-vencidas", vencidas.length);
 
     tabla.innerHTML = "";
 
@@ -252,8 +246,6 @@ function actualizarEntregas(pedidos) {
 
         return;
     }
-
-    // CREAR FILAS
 
     entregas.forEach(({ pedido, fecha, diferencia }) => {
 
@@ -375,21 +367,9 @@ function actualizarRecientes(pedidos) {
 
     tabla.innerHTML = "";
 
-    // Ordenar por fecha de registro o ID
-
-    const recientes = [...pedidos].sort((a, b) => {
-
-        const fechaA = new Date(
-            a.fechaRegistro || 0
-        ).getTime() || Number(a.id) || 0;
-
-        const fechaB = new Date(
-            b.fechaRegistro || 0
-        ).getTime() || Number(b.id) || 0;
-
-        return fechaB - fechaA;
-
-    }).slice(0, 5);
+    const recientes = [...pedidos]
+        .sort((a, b) => Number(b.id) - Number(a.id))
+        .slice(0, 5);
 
     if (recientes.length === 0) {
 
@@ -436,61 +416,84 @@ function actualizarRecientes(pedidos) {
 // ACTUALIZAR TODO EL DASHBOARD
 // ======================================
 
-function actualizarDashboard() {
+async function actualizarDashboard() {
 
-    const pedidos = obtenerPedidos();
+    if (cargandoDashboard) return;
 
-    console.log("Pedidos recuperados:", pedidos);
+    cargandoDashboard = true;
 
-    // ESTADÍSTICAS
+    try {
 
-    const pendientes = pedidos.filter(
-        p => esPendiente(p.estado)
-    );
+        const pedidos = await obtenerPedidos();
 
-    const proceso = pedidos.filter(
-        p => esProceso(p.estado)
-    );
+        pedidosActuales = pedidos;
 
-    const finalizados = pedidos.filter(
-        p => esFinalizado(p.estado)
-    );
+        console.log("Pedidos recuperados de Supabase:", pedidos);
 
-    // FINANZAS
+        // ESTADÍSTICAS
 
-    const valorTotal = pedidos.reduce(
-        (suma, p) => suma + obtenerTotal(p),
-        0
-    );
+        const pendientes = pedidos.filter(
+            p => esPendiente(p.estado)
+        );
 
-    const valorFinalizado = finalizados.reduce(
-        (suma, p) => suma + obtenerTotal(p),
-        0
-    );
+        const proceso = pedidos.filter(
+            p => esProceso(p.estado)
+        );
 
-    // MOSTRAR RESULTADOS
+        const finalizados = pedidos.filter(
+            p => esFinalizado(p.estado)
+        );
 
-    mostrar("total-pedidos", pedidos.length);
+        // FINANZAS
 
-    mostrar("pedidos-pendientes", pendientes.length);
+        const valorTotal = pedidos.reduce(
+            (suma, p) => suma + obtenerTotal(p),
+            0
+        );
 
-    mostrar("pedidos-proceso", proceso.length);
+        const valorFinalizado = finalizados.reduce(
+            (suma, p) => suma + obtenerTotal(p),
+            0
+        );
 
-    mostrar("pedidos-finalizados", finalizados.length);
+        // MOSTRAR RESULTADOS
 
-    mostrar("valor-pedidos", moneda(valorTotal));
+        mostrar("total-pedidos", pedidos.length);
 
-    mostrar("ingresos-finalizados", moneda(valorFinalizado));
+        mostrar("pedidos-pendientes", pendientes.length);
 
-    // ACTUALIZAR RESTO DEL DASHBOARD
+        mostrar("pedidos-proceso", proceso.length);
 
-    actualizarEntregas(pedidos);
+        mostrar("pedidos-finalizados", finalizados.length);
 
-    actualizarServicioPopular(pedidos);
+        mostrar("valor-pedidos", moneda(valorTotal));
 
-    actualizarRecientes(pedidos);
+        mostrar("ingresos-finalizados", moneda(valorFinalizado));
 
-    console.log("Dashboard actualizado correctamente.");
+        // ACTUALIZAR RESTO DEL DASHBOARD
+
+        actualizarEntregas(pedidos);
+
+        actualizarServicioPopular(pedidos);
+
+        actualizarRecientes(pedidos);
+
+        console.log("Dashboard actualizado correctamente.");
+
+    } catch (error) {
+
+        console.error("Error al cargar el dashboard:", error);
+
+        mostrar("total-pedidos", "Error");
+        mostrar("pedidos-pendientes", "Error");
+        mostrar("pedidos-proceso", "Error");
+        mostrar("pedidos-finalizados", "Error");
+
+    } finally {
+
+        cargandoDashboard = false;
+
+    }
 
 }
 
@@ -502,16 +505,6 @@ actualizarFecha();
 
 actualizarDashboard();
 
-// Actualizar si se modifica desde otra pestaña
-
-window.addEventListener("storage", evento => {
-
-    if (evento.key === "pedidosTaller") {
-        actualizarDashboard();
-    }
-
-});
-
 // Actualizar al volver a esta ventana
 
 window.addEventListener("focus", () => {
@@ -521,3 +514,10 @@ window.addEventListener("focus", () => {
 window.addEventListener("pageshow", () => {
     actualizarDashboard();
 });
+
+// Actualización periódica para reflejar cambios
+// realizados en otras páginas de CHĒNOVA.
+
+setInterval(() => {
+    actualizarDashboard();
+}, 15000);

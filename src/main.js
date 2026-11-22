@@ -1,295 +1,397 @@
 
+
 import "./style.css";
 import "./hero.css";
 import "./hero.js";
-import { productos } from "./datos.js";
+import "./menu.js";
 
-// Elementos del HTML
+import { productos } from "./datos.js";
+import { supabase, iniciarSesionAnonima } from "./supabase.js";
+
+// ========================================
+// ELEMENTOS DEL HTML
+// ========================================
+
 const formularioCliente = document.getElementById("form-cliente");
 const mensajeCliente = document.getElementById("mensaje-cliente");
 const catalogo = document.getElementById("catalogo");
 const listaPedido = document.getElementById("lista-pedido");
 const totalElemento = document.getElementById("total");
 const btnVaciar = document.getElementById("btn-vaciar");
-
-
-
-const buscador = document.getElementById('buscador')
-
-//manda llamar el menu
-import "./menu.js";
+const buscador = document.getElementById("buscador");
 
 // Lista de servicios agregados
 let pedido = [];
 
 
-
+// ========================================
 // VALIDAR CLIENTE
+// ========================================
+
 function validarCliente(cliente) {
 
-  let valido = true;
+    let valido = true;
 
-  // Función para mostrar errores individuales
-  function mostrarError(campo, mensaje) {
-    const error = document.getElementById(`error-${campo}`);
-    error.textContent = mensaje;
+    function mostrarError(campo, mensaje) {
+        const error = document.getElementById(`error-${campo}`);
 
-    if (mensaje !== "") {
-      valido = false;
+        if (error) {
+            error.textContent = mensaje;
+        }
+
+        if (mensaje !== "") {
+            valido = false;
+        }
     }
-  }
 
-  // Nombre
-  mostrarError(
-    "nombre",
-    cliente.nombre.trim() === ""
-      ? "El nombre del cliente es obligatorio."
-      : ""
-  );
-
-  // Teléfono
-  mostrarError(
-    "telefono",
-    !/^\d{10}$/.test(cliente.telefono)
-      ? "El teléfono debe contener exactamente 10 dígitos."
-      : ""
-  );
-
-  // Placas
-  mostrarError(
-    "placas",
-    cliente.placas.trim() === ""
-      ? "Las placas son obligatorias."
-      : ""
-  );
-
-  // Vehículo
-  mostrarError(
-    "vehiculo",
-    cliente.vehiculo.trim() === ""
-      ? "La marca y modelo del vehículo son obligatorios."
-      : ""
-  );
-
-  // Fecha recibido
-  mostrarError(
-    "fecharecibido",
-    cliente.fecharecibido === ""
-      ? "La fecha de recepción es obligatoria."
-      : ""
-  );
-
-  // Fecha entrega
-  mostrarError(
-    "fechaentrega",
-    cliente.fechaentrega === ""
-      ? "La fecha de entrega es obligatoria."
-      : ""
-  );
-
-  // Comparar fechas cuando ambas existen
-  if (
-    cliente.fecharecibido &&
-    cliente.fechaentrega &&
-    cliente.fechaentrega < cliente.fecharecibido
-  ) {
+    // Nombre
     mostrarError(
-      "fechaentrega",
-      "La fecha de entrega no puede ser anterior a la recepción."
+        "nombre",
+        cliente.nombre.trim() === ""
+            ? "El nombre del cliente es obligatorio."
+            : ""
     );
-  }
 
-  return valido;
+    // Teléfono
+    mostrarError(
+        "telefono",
+        !/^\d{10}$/.test(cliente.telefono)
+            ? "El teléfono debe contener exactamente 10 dígitos."
+            : ""
+    );
+
+    // Placas
+    mostrarError(
+        "placas",
+        cliente.placas.trim() === ""
+            ? "Las placas son obligatorias."
+            : ""
+    );
+
+    // Vehículo
+    mostrarError(
+        "vehiculo",
+        cliente.vehiculo.trim() === ""
+            ? "La marca y modelo del vehículo son obligatorios."
+            : ""
+    );
+
+    // Fecha de recepción
+    mostrarError(
+        "fecharecibido",
+        cliente.fecharecibido === ""
+            ? "La fecha de recepción es obligatoria."
+            : ""
+    );
+
+    // Fecha de entrega
+    mostrarError(
+        "fechaentrega",
+        cliente.fechaentrega === ""
+            ? "La fecha de entrega es obligatoria."
+            : ""
+    );
+
+    // Comparar fechas
+    if (
+        cliente.fecharecibido &&
+        cliente.fechaentrega &&
+        cliente.fechaentrega < cliente.fecharecibido
+    ) {
+        mostrarError(
+            "fechaentrega",
+            "La fecha de entrega no puede ser anterior a la recepción."
+        );
+    }
+
+    return valido;
 }
 
-// GUARDAR PEDIDO COMPLETO
-function guardarPedido(cliente) {
 
-  // Recuperar pedidos anteriores
-  const pedidosGuardados = JSON.parse(
-    localStorage.getItem("pedidosTaller")
-  ) || [];
+// ========================================
+// GUARDAR PEDIDO EN SUPABASE
+// ========================================
 
-  // Calcular total
-  const total = pedido.reduce(
-    (suma, servicio) => suma + servicio.precio,
-    0
-  );
+async function guardarPedido(cliente) {
 
-  // Crear nuevo pedido
-  const nuevoPedido = {
-    id: Date.now(),
-    fechaRegistro: new Date().toLocaleDateString("es-MX"),
-    cliente: cliente,
-    servicios: pedido.map(servicio => ({
-      id: servicio.id,
-      nombre: servicio.nombre,
-      categoria: servicio.categoria,
-      precio: servicio.precio
-    })),
-    total: total,
-    estado: "Pendiente"
-  };
+    // Calcular total
+    const total = pedido.reduce(
+        (suma, servicio) => suma + servicio.precio,
+        0
+    );
 
-  // Agregar sin eliminar los pedidos anteriores
-  pedidosGuardados.push(nuevoPedido);
+    // Crear pedido
+    const nuevoPedido = {
+        id: Date.now(),
 
-  // Guardar en el navegador
-  localStorage.setItem(
-    "pedidosTaller",
-    JSON.stringify(pedidosGuardados)
-  );
+        fechaRegistro: new Date().toLocaleDateString("es-MX"),
 
-  return nuevoPedido;
+        cliente: cliente,
+
+        servicios: pedido.map(servicio => ({
+            id: servicio.id,
+            nombre: servicio.nombre,
+            categoria: servicio.categoria,
+            precio: servicio.precio
+        })),
+
+        total: total,
+
+        estado: "Pendiente"
+    };
+
+    // Iniciar sesión anónima
+    await iniciarSesionAnonima();
+
+    // Insertar pedido en Supabase
+    const { data, error } = await supabase
+        .from("pedidos_taller")
+        .insert({
+            id: nuevoPedido.id,
+            pedido: nuevoPedido
+        })
+        .select("pedido")
+        .single();
+
+    if (error) {
+        throw error;
+    }
+
+    return data.pedido;
 }
 
 
+// ========================================
+// REGISTRAR CLIENTE Y PEDIDO
+// ========================================
 
-// REGISTRAR CLIENTE
-formularioCliente.addEventListener("submit", function(evento) {
+formularioCliente.addEventListener("submit", async function(evento) {
 
-  evento.preventDefault();
+    evento.preventDefault();
 
-  const datos = new FormData(formularioCliente);
+    const datos = new FormData(formularioCliente);
 
-  const cliente = {
-    nombre: datos.get("nombre").trim(),
-    telefono: datos.get("telefono").trim(),
-    placas: datos.get("placas").trim().toUpperCase(),
-    vehiculo: datos.get("vehiculo").trim(),
-    fecharecibido: datos.get("fecharecibido"),
-    fechaentrega: datos.get("fechaentrega"),
-    observaciones: datos.get("observaciones").trim()
-  };
+    const cliente = {
+        nombre: datos.get("nombre").trim(),
+        telefono: datos.get("telefono").trim(),
+        placas: datos.get("placas").trim().toUpperCase(),
+        vehiculo: datos.get("vehiculo").trim(),
+        fecharecibido: datos.get("fecharecibido"),
+        fechaentrega: datos.get("fechaentrega"),
+        observaciones: (datos.get("observaciones") || "").trim()
+    };
 
-  const resultado = validarCliente(cliente);
+    // Validar cliente
+    const resultado = validarCliente(cliente);
 
-  if (!resultado) {
-    mensajeCliente.style.color = "#dc2626";
-    mensajeCliente.textContent = "Revisa los campos marcados en rojo.";
-    return;
-  }
+    if (!resultado) {
+        mensajeCliente.style.color = "#dc2626";
+        mensajeCliente.textContent =
+            "Revisa los campos marcados en rojo.";
+        return;
+    }
 
-  // Evitar registrar clientes sin servicios
-if (pedido.length === 0) {
-  mensajeCliente.style.color = "#dc2626";
-  mensajeCliente.textContent =
-    "Debes agregar al menos un servicio al pedido.";
-  return;
-}
+    // Comprobar servicios
+    if (pedido.length === 0) {
+        mensajeCliente.style.color = "#dc2626";
+        mensajeCliente.textContent =
+            "Debes agregar al menos un servicio al pedido.";
+        return;
+    }
 
-// Guardar toda la información
-const nuevoPedido = guardarPedido(cliente);
+    try {
 
-console.log("Pedido guardado:", nuevoPedido);
+        mensajeCliente.style.color = "#2563eb";
+        mensajeCliente.textContent =
+            "Guardando pedido en CHĒNOVA...";
 
-// Limpiar formulario y servicios
-formularioCliente.reset();
+        // Guardar en Supabase
+        const nuevoPedido = await guardarPedido(cliente);
 
-pedido = [];
-mostrarPedido();
+        console.log("Pedido guardado en Supabase:", nuevoPedido);
 
-// Mostrar confirmación después de limpiar
-mensajeCliente.style.color = "#15803d";
-mensajeCliente.textContent =
-  `Pedido #${nuevoPedido.id} registrado correctamente.`;
+        // Limpiar formulario y carrito solamente si se guardó
+        formularioCliente.reset();
+
+        pedido = [];
+        mostrarPedido();
+
+        // Confirmación
+        mensajeCliente.style.color = "#15803d";
+        mensajeCliente.textContent =
+            `Pedido #${nuevoPedido.id} registrado correctamente.`;
+
+    } catch (error) {
+
+        console.error("Error al guardar el pedido:", error);
+
+        mensajeCliente.style.color = "#dc2626";
+        mensajeCliente.textContent =
+            "No se pudo guardar el pedido. Verifica tu conexión con Supabase e inténtalo nuevamente.";
+
+    }
 
 });
 
 
+// ========================================
+// LIMPIAR MENSAJE AL REINICIAR FORMULARIO
+// ========================================
 
-// LIMPIAR MENSAJE
-formularioCliente.addEventListener("reset", function () {
-  mensajeCliente.textContent = "";
+formularioCliente.addEventListener("reset", function() {
+    mensajeCliente.textContent = "";
+
+    document.querySelectorAll('[id^="error-"]').forEach(error => {
+        error.textContent = "";
+    });
 });
 
-// MOSTRAR PRODUCTOS LISTA
+
+// ========================================
+// MOSTRAR PRODUCTOS
+// ========================================
 
 function mostrarProductos(lista) {
-  catalogo.innerHTML = lista.map(p => `
-    <div class="tarjeta-servicio">
-      <div>
-        <h2>${p.nombre}</h2>
-        <p class="categoria">
-          Categoría: ${p.categoria.trim()}
-        </p>
-        <p class="precio">$${p.precio.toFixed(2)}</p>
-      </div>
 
-      <button type="button" data-id="${p.id}">
-        + Agregar
-      </button>
-    </div>
-  `).join("");
+    catalogo.innerHTML = lista.map(p => `
+        <div class="tarjeta-servicio">
+            <div>
+                <h2>${p.nombre}</h2>
+
+                <p class="categoria">
+                    Categoría: ${p.categoria.trim()}
+                </p>
+
+                <p class="precio">
+                    $${p.precio.toFixed(2)}
+                </p>
+            </div>
+
+            <button type="button" data-id="${p.id}">
+                + Agregar
+            </button>
+        </div>
+    `).join("");
 }
 
-// AGREGAR PRODUCTOS AL PEDIDO
-catalogo.addEventListener("click", function (evento) {
-  const boton = evento.target.closest("[data-id]");
 
-  if (!boton) return;
+// ========================================
+// AGREGAR SERVICIOS AL PEDIDO
+// ========================================
 
-  const producto = productos.find(
-    p => p.id === Number(boton.dataset.id)
-  );
+catalogo.addEventListener("click", function(evento) {
 
-  if (producto) {
-    pedido.push(producto);
-    mostrarPedido();
-  }
+    const boton = evento.target.closest("[data-id]");
+
+    if (!boton) return;
+
+    const producto = productos.find(
+        p => p.id === Number(boton.dataset.id)
+    );
+
+    if (producto) {
+        pedido.push(producto);
+        mostrarPedido();
+    }
+
 });
 
+
+// ========================================
 // MOSTRAR PEDIDO Y CALCULAR TOTAL
+// ========================================
+
 function mostrarPedido() {
-  listaPedido.innerHTML = pedido.map((p, indice) => `
-    <li class="flex justify-between items-center gap-2 mb-2">
-      <span>${p.nombre} - $${p.precio.toFixed(2)}</span>
 
-      <button
-        type="button"
-        data-eliminar="${indice}">
-        Quitar
-      </button>
-    </li>
-  `).join("");
+    listaPedido.innerHTML = pedido.map((p, indice) => `
+        <li class="flex justify-between items-center gap-2 mb-2">
 
-  const total = pedido.reduce(
-    (suma, p) => suma + p.precio,
-    0
-  );
+            <span>
+                ${p.nombre} - $${p.precio.toFixed(2)}
+            </span>
 
-  totalElemento.textContent = `Total: $${total.toFixed(2)}`;
+            <button
+                type="button"
+                data-eliminar="${indice}">
+                Quitar
+            </button>
+
+        </li>
+    `).join("");
+
+    const total = pedido.reduce(
+        (suma, p) => suma + p.precio,
+        0
+    );
+
+    totalElemento.textContent =
+        `Total: $${total.toFixed(2)}`;
 }
 
-// QUITAR PRODUCTOS
-listaPedido.addEventListener("click", function (evento) {
-  const boton = evento.target.closest("[data-eliminar]");
 
-  if (!boton) return;
+// ========================================
+// QUITAR SERVICIOS
+// ========================================
 
-  pedido.splice(Number(boton.dataset.eliminar), 1);
-  mostrarPedido();
+listaPedido.addEventListener("click", function(evento) {
+
+    const boton = evento.target.closest("[data-eliminar]");
+
+    if (!boton) return;
+
+    pedido.splice(Number(boton.dataset.eliminar), 1);
+
+    mostrarPedido();
+
 });
 
+
+// ========================================
 // VACIAR PEDIDO
-btnVaciar.addEventListener("click", function () {
-  pedido = [];
-  mostrarPedido();
+// ========================================
+
+btnVaciar.addEventListener("click", function() {
+
+    pedido = [];
+
+    mostrarPedido();
+
 });
 
-buscador.addEventListener('input', () => {
 
-  const texto = buscador.value.toLowerCase()
+// ========================================
+// BUSCADOR DE SERVICIOS
+// ========================================
 
-  const resultados = productos.filter(p =>
-    p.nombre.toLowerCase().includes(texto)
-  )
+buscador.addEventListener("input", () => {
 
-  mostrarProductos(resultados)
+    const texto = buscador.value.toLowerCase();
 
-})
+    const resultados = productos.filter(p =>
+        p.nombre.toLowerCase().includes(texto)
+    );
+
+    mostrarProductos(resultados);
+
+});
 
 
+// ========================================
 // INICIAR CATÁLOGO
+// ========================================
+
 mostrarProductos(productos);
 mostrarPedido();
+
+
+// ========================================
+// VERIFICAR CONEXIÓN CON SUPABASE
+// ========================================
+
+iniciarSesionAnonima()
+    .then(() => {
+        console.log("CHĒNOVA conectado correctamente a Supabase.");
+    })
+    .catch(error => {
+        console.error("Error de conexión con Supabase:", error);
+    });
