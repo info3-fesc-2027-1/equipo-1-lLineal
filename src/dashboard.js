@@ -156,24 +156,58 @@ function convertirFecha(fechaTexto) {
 
     if (!fechaTexto) return null;
 
-    const partes = String(fechaTexto).match(
-        /^(\d{4})-(\d{1,2})-(\d{1,2})$/
+    const texto = String(fechaTexto).trim();
+
+    // Formato DD-MM-AAAA o DD/MM/AAAA
+    const partes = texto.match(
+        /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/
     );
 
     if (partes) {
 
-        const fecha = new Date(
-            Number(partes[1]),
-            Number(partes[2]) - 1,
-            Number(partes[3])
-        );
+        const dia = Number(partes[1]);
+        const mes = Number(partes[2]);
+        const anio = Number(partes[3]);
 
-        return Number.isNaN(fecha.getTime()) ? null : fecha;
+        const fecha = new Date(anio, mes - 1, dia);
+
+        // Validar que la fecha sea correcta
+        if (
+            fecha.getFullYear() !== anio ||
+            fecha.getMonth() !== mes - 1 ||
+            fecha.getDate() !== dia
+        ) {
+            return null;
+        }
+
+        return fecha;
     }
 
-    const fecha = new Date(fechaTexto);
+    // Formato AAAA-MM-DD
+    const iso = texto.match(
+        /^(\d{4})-(\d{1,2})-(\d{1,2})$/
+    );
 
-    return Number.isNaN(fecha.getTime()) ? null : fecha;
+    if (iso) {
+
+        const anio = Number(iso[1]);
+        const mes = Number(iso[2]);
+        const dia = Number(iso[3]);
+
+        const fecha = new Date(anio, mes - 1, dia);
+
+        if (
+            fecha.getFullYear() !== anio ||
+            fecha.getMonth() !== mes - 1 ||
+            fecha.getDate() !== dia
+        ) {
+            return null;
+        }
+
+        return fecha;
+    }
+
+    return null;
 }
 
 // ======================================
